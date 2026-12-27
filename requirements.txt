@@ -1,0 +1,8 @@
+numpy
+pillow
+opencv-python-headless
+streamlit
+torch
+transformers>=4.45
+timm
+scipy
