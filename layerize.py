@@ -52,7 +52,7 @@ class Layer:
 
 
 # --------------------------------------------------------------------------- backends
-def backend_models(img: Image.Image, seg_model: str, depth_model: str):
+def backend_models(img: Image.Image, seg_model: str, depth_model: str, seg_threshold: float = 0.5):
     """Returns (things, depth). things = list[(label, bool mask)]; depth in [0,1], 1 = near."""
     import torch  # noqa: F401
     from transformers import pipeline
@@ -60,7 +60,9 @@ def backend_models(img: Image.Image, seg_model: str, depth_model: str):
     W, H = img.size
     seg = pipeline("image-segmentation", model=seg_model)
     things = []
-    for s in seg(img):
+    segs = seg(img, subtask="panoptic", threshold=seg_threshold)
+    print("  segments:", [(s["label"], round(float(s["score"] or 0), 2)) for s in segs])
+    for s in segs:
         label = s["label"]
         # Panoptic "stuff" labels end in -merged/-other or are not COCO things -> treated as stuff.
         if label_to_group(label) == "objects" and not is_coco_thing(label):
@@ -245,7 +247,7 @@ def process(path, out_root, args):
     H, W = rgb.shape[:2]
 
     if args.backend == "models":
-        things, depth = backend_models(img, args.seg_model, args.depth_model)
+        things, depth = backend_models(img, args.seg_model, args.depth_model, args.seg_threshold)
     else:
         things, depth = backend_classical(img)
 
@@ -301,6 +303,7 @@ def main():
     ap.add_argument("--backend", choices=["models", "classical"], default="models")
     ap.add_argument("--seg-model", default="facebook/mask2former-swin-tiny-coco-panoptic")
     ap.add_argument("--depth-model", default="depth-anything/Depth-Anything-V2-Small-hf")
+    ap.add_argument("--seg-threshold", type=float, default=0.5, help="min panoptic segment score (HF default 0.9 drops many objects)")
     ap.add_argument("--max-layers", type=int, default=8)
     ap.add_argument("--stuff-planes", type=int, default=2, help="depth planes for non-object background")
     ap.add_argument("--max-side", type=int, default=1280)
